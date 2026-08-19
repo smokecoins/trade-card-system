@@ -117,7 +117,7 @@ Tuning budget resets for v2: 3 rounds, one threshold at a time, same overfitting
 
 ## 5. Journal (built in Phase 1, not later)
 
-Every card gets a journal row, whether taken or not: card ID, all card fields, owner action (TAKEN / SKIPPED / EXPIRED), fill price, exit price, exit reason (T1/T2/stop/manual), result in R and USDT, balance after, and a free-text note. Journal view shows: win rate, avg win R, avg loss R, expectancy per card, max drawdown, equity curve chart, and the shadow curve (if every card had been taken). Data persists in localStorage with one-click JSON export/import for backup.
+Every card gets a journal row, whether taken or not: card ID, all card fields, owner action (TAKEN / SKIPPED / EXPIRED), fill price, exit price, exit reason (amended 2026-08-19 for ruleset v2.1's trailing exit: TRAIL / STOP / MANUAL), result in R and USDT **net of exchange fees and funding** (the Gate-0 pass bar is after costs, so the journal must be too), balance after, and a free-text note. Journal view shows: win rate, avg win R, avg loss R, expectancy per card, max drawdown, equity curve chart, and the shadow curve (if every card had been taken). Data persists in localStorage with one-click JSON export/import for backup.
 
 ## 6. Interface
 

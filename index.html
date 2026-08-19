@@ -1384,6 +1384,11 @@ const RULES_V2 = Object.freeze({...RULES_V1,
   trailActivateR:1.0, chandelierMult:3.0,
 });
 const GATE_V2 = Object.freeze({minExp:0.10, maxDDLim:0.25, minPosYears:2});
+/* CONFIG OF RECORD (owner-adopted 2026-08-19): ruleset v2.1 = v2 + shortsOn 0,
+   exit variant A. Baked into the file so a FRESH browser/origin (GitHack
+   deploy) runs exactly the adopted ruleset — long-only is not allowed to
+   depend on any one browser's localStorage.                                 */
+const RULES_ACTIVE = Object.freeze({...RULES_V2, shortsOn:0});
 const VER='v2';
 // thresholds the owner may tune through the Gate-0 protocol (ONE at a time):
 const TUNABLE = ['proximityPct','relVolMin','regimeDays','eventWindow','wickFrac',
@@ -1394,14 +1399,14 @@ function activeVariant(){
   return localStorage.getItem('tcs-v2-variant')==='trail-hl' ? 'trail-hl' : 'trail-atr';
 }
 function loadParams(){
-  const p = {...RULES_V2};
+  const p = {...RULES_ACTIVE};
   try{ const o = JSON.parse(localStorage.getItem('tcs-rules-'+VER)||'{}');
        for(const k of TUNABLE) if(o[k]!=null && isFinite(o[k])) p[k]=+o[k]; }catch(e){}
   p.exitMode = activeVariant();       // A/B choice is run-config, not a tuning round
   return p;
 }
 function saveParams(p){
-  const o={}; for(const k of TUNABLE) if(p[k]!==RULES_V2[k]) o[k]=p[k];
+  const o={}; for(const k of TUNABLE) if(p[k]!==RULES_ACTIVE[k]) o[k]=p[k];
   localStorage.setItem('tcs-rules-'+VER, JSON.stringify(o));
 }
 function tuningLog(){ try{ return JSON.parse(localStorage.getItem('tcs-tuning-log-'+VER)||'[]'); }catch(e){ return []; } }
@@ -2548,6 +2553,15 @@ function runEngineFixtures(){
       ra.printed.length===0 && rb.printed.length===0 && rc.printed.length===1,
       `missing→${ra.printed.length} falling→${rb.printed.length} rising→${rc.printed.length}`);
   }
+  // ---- CR: the in-file config of record IS v2.1 (fresh-origin guarantee) ----
+  {
+    const ok = RULES_ACTIVE.shortsOn===0 && RULES_ACTIVE.weeklyOn===1
+      && RULES_ACTIVE.bounceOn===0 && RULES_ACTIVE.btcRegimeOn===0
+      && RULES_ACTIVE.exitMode==='trail-atr' && RULES_ACTIVE.riskPct===1.0;
+    add('CR · shipped defaults equal ruleset v2.1 (long-only, weekly, chandelier) — no localStorage needed',
+      ok, JSON.stringify({shortsOn:RULES_ACTIVE.shortsOn, weeklyOn:RULES_ACTIVE.weeklyOn,
+        bounceOn:RULES_ACTIVE.bounceOn, exitMode:RULES_ACTIVE.exitMode}));
+  }
   // ---- Y: shortsOn=0 (v2.1 long-only) kills rejects, keeps reclaims ----
   {
     const P0={...FIX_P, shortsOn:0};
@@ -2714,8 +2728,8 @@ function runGate0(){
   res.deterministic = h(res)===h(res2);
   BT.result=res;
   // tuning-round bookkeeping (GOAL §4b: one threshold at a time, >3 = overfit)
-  const lastP={...Object.fromEntries(TUNABLE.map(k=>[k,RULES_V2[k]])),
-    ...(JSON.parse(localStorage.getItem('tcs-last-run-params-'+VER)||'null')||{})};  // v2 base fills gaps
+  const lastP={...Object.fromEntries(TUNABLE.map(k=>[k,RULES_ACTIVE[k]])),
+    ...(JSON.parse(localStorage.getItem('tcs-last-run-params-'+VER)||'null')||{})};  // v2.1 base fills gaps
   {
     const changed=TUNABLE.filter(k=>lastP[k]!==P[k]);
     for(const k of changed)                       // every threshold = its own round
@@ -2970,11 +2984,11 @@ function renderParams(){
     trailActivateR:'Trail activates at +R', chandelierMult:'Chandelier ×ATR',
     weeklySlopeDays:'Weekly-SMA slope lookback (days)'};
   el('btParams').innerHTML=TUNABLE.map(k=>
-    `<label class="kv" style="display:block"><div class="k">${labels[k]}${P[k]!==RULES_V2[k]?' <span class="warn">(tuned, v2 base='+RULES_V2[k]+')</span>':''}</div>
+    `<label class="kv" style="display:block"><div class="k">${labels[k]}${P[k]!==RULES_ACTIVE[k]?' <span class="warn">(tuned, v2.1 base='+RULES_ACTIVE[k]+')</span>':''}</div>
      <input data-k="${k}" value="${P[k]}" style="width:100%;margin-top:3px"></label>`).join('')+
     `<div style="grid-column:1/-1" class="row">
       <button id="btApply">Apply changes (one threshold at a time)</button>
-      <button id="btReset" class="ghost">Reset to ruleset v2 base</button>
+      <button id="btReset" class="ghost">Reset to ruleset v2.1 base (config of record)</button>
       <span class="note" id="btParamMsg"></span></div>
     <div style="grid-column:1/-1">
       <div class="k" style="font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px">Owner exclusion list (§4 quality filter — not a tuning threshold)</div>
@@ -2994,7 +3008,7 @@ function renderParams(){
     });
     if(bad){ el('btParamMsg').textContent='✗ '+bad+' must be a positive number'; return; }
     if(changed.length===0){ el('btParamMsg').textContent='no changes'; return; }
-    const base={...Object.fromEntries(TUNABLE.map(k=>[k,RULES_V2[k]])),
+    const base={...Object.fromEntries(TUNABLE.map(k=>[k,RULES_ACTIVE[k]])),
       ...(JSON.parse(localStorage.getItem('tcs-last-run-params-'+VER)||'null')||{})};
     const drift=TUNABLE.filter(k=>P1[k]!==base[k]);
     if(drift.length>1){ el('btParamMsg').textContent='✗ GOAL §4b: that would put '+drift.length+' thresholds ('+drift.join(', ')+') away from the last run — ONE at a time, re-run between changes'; return; }
@@ -3101,7 +3115,7 @@ document.querySelectorAll('nav button').forEach(b=>{
     b.addEventListener('click',()=>setTimeout(()=>{ if(BT.result) renderChart(); },0));
 });
 
-window.TCS.engine={RULES_V1, RULES_V2, GATE_V2, V1_CONCLUDED, computeGate,
+window.TCS.engine={RULES_V1, RULES_V2, RULES_ACTIVE, GATE_V2, V1_CONCLUDED, computeGate,
   loadParams, buildSeries, detectEvent, evalSignal,
   makeCard, simulateCard, portfolioSim, runBacktest, buildBreadth, narrativeOK,
   getSectorMap, getExclusions, activeVariant, SECTORS,
@@ -3428,6 +3442,7 @@ const fmt=(n,d=2)=>(n==null||!isFinite(n))?'—':Number(n).toLocaleString('en-US
 const sig6=(n,d=6)=>(n==null||!isFinite(n))?'—':Number(n).toPrecision(d).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');
 const usd=n=>(n==null||!isFinite(n))?'—':(n<0?'−$':'$')+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const dstr=ms=>new Date(ms).toISOString().slice(0,10);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* Gate-0 config-of-record constants (ruleset v2.1 · variant A · 2026-08-19).
    If a future Gate-0 re-run changes the record, update these with it.       */
@@ -3449,13 +3464,10 @@ function journalStreak(){
   try{
     const j=JSON.parse(localStorage.getItem('tcs-journal')||'[]');
     if(!Array.isArray(j)||!j.length) return {streak:0, trades:0};
+    const closed=j.filter(r=>r&&r.action==='TAKEN'&&typeof r.resultR==='number'&&r.closeTs)
+      .sort((a,b)=>b.closeTs-a.closeTs);          // close order — same as the breaker
     let s=0;
-    for(let i=j.length-1;i>=0;i--){
-      const r=j[i];
-      if(r&&r.action==='TAKEN'&&typeof r.resultR==='number'){
-        if(r.resultR<0) s++; else break;
-      }
-    }
+    for(const r of closed){ if(r.resultR<0) s++; else break; }
     return {streak:s, trades:j.length};
   }catch(e){ return {streak:0, trades:0}; }
 }
@@ -3468,7 +3480,14 @@ function updateCardStatus(rec, S){
   const guess=S.n-1-Math.round((S.t[S.n-1]-rec.dayMs)/DAY);
   if(guess>=0&&guess<S.n&&S.t[guess]===rec.dayMs) i0=guess;
   else for(let i=S.n-1;i>=0;i--){ if(S.t[i]===rec.dayMs){ i0=i; break; } if(S.t[i]<rec.dayMs) break; }
-  if(i0<0) return rec;
+  if(i0<0){
+    // pair dropped/gapped out of the scan — the 48h window still ends (§4)
+    if(Date.now() > rec.dayMs + 3*DAY){
+      rec.status='EXPIRED'; rec.statusDay=rec.dayMs+2*DAY;
+      rec.statusWhy='expired by wall clock (no market data for the pair)';
+    }
+    return rec;
+  }
   const cardLike={dir:rec.dir, E:rec.E, S:rec.S};
   for(let d=i0+1; d<=Math.min(i0+2, S.n-1); d++){
     const r=E.stepPending(cardLike, S, d);
@@ -3486,9 +3505,17 @@ async function runCardEngine(){
   const status=t=>{ el('cdStatus').textContent=t; };
   el('cdRun').disabled=true;
   try{
+    if(E.BT.fixturesOK===false){
+      status('engine fixtures are FAILING — the card engine is disabled until they are green (GOAL §10)');
+      return false;
+    }
     const SC=SCN.SC;
-    if(!SC.rows){ status('running scanner first…'); await SCN.runScanner(); }
-    if(!SC.rows){ status('scanner failed — cannot print cards'); return; }
+    const dayOf=ms=>new Date(ms).toISOString().slice(0,10);
+    if(!SC.rows || dayOf(SC.nowMs)!==dayOf(Date.now())){
+      status('market data is from an older UTC day — refreshing the scanner first…');
+      await SCN.runScanner();
+    }
+    if(!SC.rows){ status('scanner failed — cannot print cards'); return false; }
     const P=E.loadParams();
     status('fetching exchange filters (tick/step/margin limits)…');
     const filters=await E.fetchExchangeFilters();
@@ -3527,15 +3554,24 @@ async function runCardEngine(){
     for(const c of candidates){
       if(!trade.allowed){ lockedOut++; continue; }        // §4: lockouts are absolute
       if(todayPrinted+printed>=P.maxCardsPerDay){ suppressed++; continue; }   // §4: 3/day
-      if(J){
-        const open=J.openPositions();
-        if(open.length>=P.maxConcurrent){ slotBlocked++; continue; }          // §4: 2 slots
-        if(open.some(p=>p.sector && p.sector===c.sig.sector)){ slotBlocked++; continue; } // 1/sector
+      {
+        // §4 slots, enforced at PRINT time and counting everything that could
+        // become a position: open journal rows + resting cards + this run's
+        // prints (all resting limits can fill on the same day — stricter than
+        // the backtest's fill-time blocking, in the conservative direction)
+        const open=J? J.openPositions() : [];
+        const resting=store.filter(x=>x.status==='PENDING'||x.status==='TRIGGERED');
+        const committed=open.length+resting.length+printed;
+        if(committed>=P.maxConcurrent){ slotBlocked++; continue; }
+        const sectors=new Set([...open.map(p=>p.sector).filter(Boolean),
+          ...resting.map(x=>x.sector)]);
+        if(sectors.has(c.sig.sector)){ slotBlocked++; continue; }             // 1/sector
       }
       const card=E.makeCard(c.sig, c.S, filters[c.sym]||E.DEFAULT_FILTERS, balance, Peff);
       if(card.degenerate||card.unsizeable){ unsizeable++; continue; }
       card._stepSize=(filters[c.sym]||E.DEFAULT_FILTERS).stepSize;
       consumed.add(card.eventKey);
+      activeSyms.add(card.sym);
       store.push({...card, status:'PENDING', printedAt:Date.now(),
         activation:card.E+card.dir*P.trailActivateR*card.span,
         trail:P.exitMode==='trail-atr'? `${P.chandelierMult}×ATR chandelier` : 'higher-lows pivots',
@@ -3553,6 +3589,7 @@ async function runCardEngine(){
       }
     }
     CARDS.lastDelta=delta;
+    if(window.TCS.journal) window.TCS.journal.syncCards();   // §5 rows land same run
     // 4) funding + OI context for active cards (§4c: context, never rule-bearing)
     const active=store.filter(c=>c.status==='PENDING'||c.status==='TRIGGERED');
     for(const c of active.slice(0,10)){
@@ -3571,7 +3608,8 @@ async function runCardEngine(){
       ` · ${delta.triggered} triggered · ${delta.expired} expired since last check`+
       (J&&J.effectiveRiskPct()<1? ' · REDUCED RISK 0.5% active (§4 drawdown restart)':''));
     renderCards();
-  }catch(e){ el('cdStatus').textContent='CARD ENGINE FAILED: '+(e&&e.message||e); }
+    return true;
+  }catch(e){ el('cdStatus').textContent='CARD ENGINE FAILED: '+(e&&e.message||e); return false; }
   finally{ el('cdRun').disabled=false; }
 }
 
@@ -3638,9 +3676,9 @@ function cardBody(c, P){
   const ctx=CARDS.context[c.sym];
   return `
     <div class="grid" style="margin-bottom:6px">
-      <div class="kv"><div class="k">Entry zone (limit — never market)</div>
-        <div class="v" style="font-size:14px">${sig6(c.zone[0],8)} → ${sig6(c.zone[1],8)}</div>
-        <div class="k">working limit ${sig6(c.E,8)}</div></div>
+      <div class="kv"><div class="k">WORKING LIMIT — place your limit order here</div>
+        <div class="v" style="font-size:15px">${sig6(c.E,8)}</div>
+        <div class="k">zone ${sig6(c.zone[0],8)} → ${sig6(c.zone[1],8)} (limit — never market)</div></div>
       <div class="kv"><div class="k">Stop</div><div class="v" style="font-size:14px">${sig6(c.S,8)}</div>
         <div class="k">span ${sig6(c.span,6)}</div></div>
       <div class="kv"><div class="k">Exit: ratchet trail</div>
@@ -3648,7 +3686,7 @@ function cardBody(c, P){
         <div class="k">${c.trail || (P.exitMode==='trail-atr'? P.chandelierMult+'×ATR chandelier':'higher-lows pivots')} · stop-in-force from next day</div></div>
       <div class="kv"><div class="k">Size</div>
         <div class="v" style="font-size:14px">${sig6(c.qty,8)}</div>
-        <div class="k">notional ${usd(c.notional)} · margin ${usd(c.margin)} @${c.leverage}× · risk ${usd(c.riskUSD)}</div></div>
+        <div class="k">notional ${usd(c.notional)} · margin ${usd(c.margin)} @${c.leverage}× isolated · risk ${usd(c.riskUSD)}</div></div>
     </div>
     <div class="note">conditions: ${c.eventType} ${c.cond&&c.cond.distPct!=null? '· Δsma '+fmt(c.cond.distPct,2)+'%':''}
       · relVol ${fmt(c.cond.relVol,2)}× · breadth ${(c.cond.gPct*100).toFixed(0)}%g/${(c.cond.rPct*100).toFixed(0)}%r via ${c.cond.via||'—'}
@@ -3663,7 +3701,7 @@ function cardHtml(rec){
     EXPIRED:'<span class="pill dim">EXPIRED</span>',
     CANCELLED:'<span class="pill err">CANCELLED</span>'}[rec.status]||rec.status;
   return `<div class="spot">
-    <h3>${rec.sym} <span class="pill ${rec.dir>0?'ok':'err'}">${rec.dir>0?'LONG':'SHORT'}</span> ${chip}
+    <h3>${esc(rec.sym)} <span class="pill ${rec.dir>0?'ok':'err'}">${rec.dir>0?'LONG':'SHORT'}</span> ${chip}
       <span class="pill dim">signal ${dstr(rec.dayMs)}</span></h3>
     ${cardBody(rec, P)}
     <div class="note">
@@ -3677,7 +3715,7 @@ function cardHtml(rec){
 function renderCards(){
   const store=loadCards();
   const active=store.filter(c=>c.status==='PENDING'||c.status==='TRIGGERED');
-  const hist=store.filter(c=>c.status==='EXPIRED'||c.status==='CANCELLED');
+  const hist=store.filter(c=>(c.status==='EXPIRED'||c.status==='CANCELLED')&&!c.archived);
   el('cdActive').innerHTML=active.length? active.map(cardHtml).join('')
     : '<div class="note">no live or pending cards. A day with zero cards is a valid and common output, not a failure (GOAL §1). At the Gate-0 record\'s ~0.6 cards/month, weeks of quiet are the expected state (§4d).</div>';
   el('cdHist').innerHTML=hist.length? hist.slice(-10).reverse().map(cardHtml).join('')
@@ -3729,7 +3767,10 @@ el('cdBalanceSave').onclick=()=>{
   renderCards();
 };
 el('cdClearHist').onclick=()=>{
-  const store=loadCards().filter(c=>c.status==='PENDING'||c.status==='TRIGGERED');
+  // hide, never delete: eventKeys and day counts must survive (one card per
+  // event, 3/day — §4) or a cleared event could print a second card
+  const store=loadCards();
+  for(const c of store) if(c.status!=='PENDING'&&c.status!=='TRIGGERED') c.archived=true;
   saveCards(store); renderCards();
 };
 lifecycleSelfTest();
@@ -3768,6 +3809,7 @@ const sig6=(n,d=6)=>(n==null||!isFinite(n))?'—':Number(n).toPrecision(d).repla
 const usd=n=>(n==null||!isFinite(n))?'—':(n<0?'−$':'$')+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const dstr=ms=>new Date(ms).toISOString().slice(0,10);
 const utcDay=ms=>new Date(ms).toISOString().slice(0,10);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ------------------------------- storage ---------------------------------- */
 function rows(){ try{ const a=JSON.parse(localStorage.getItem('tcs-journal')||'[]');
@@ -3880,11 +3922,12 @@ function syncCards(){
   // §5: EVERY card gets a journal row. Auto-journal expired/cancelled cards.
   const list=rows(); const store=cardStore(); let added=0;
   for(const c of store){
-    if((c.status==='EXPIRED'||c.status==='CANCELLED') && !list.some(r=>r.cardId===c.id)){
+    if((c.status==='EXPIRED'||c.status==='CANCELLED') && !c.journaled
+       && !list.some(r=>r.cardId===c.id)){
       list.push({id:'j'+Date.now()+'-'+added, cardId:c.id, sym:c.sym, dir:c.dir, sector:c.sector,
         dayMs:c.dayMs, cardSnapshot:snap(c), action:c.status, ts:Date.now(),
         note:'auto: '+c.status.toLowerCase()});
-      c.status='JOURNALED'; c.journaledAs=c.status; added++;
+      c.journaled=true; c.journaledAs=c.status; added++;   // status stays EXPIRED/CANCELLED
     }
   }
   if(added){ saveCardStore(store); localStorage.setItem('tcs-journal', JSON.stringify(list)); }
@@ -3893,15 +3936,16 @@ function syncCards(){
 function snap(c){ return {E:c.E,S:c.S,span:c.span,qty:c.qty,notional:c.notional,margin:c.margin,
   leverage:c.leverage,riskUSD:c.riskUSD,eventType:c.eventType,cond:c.cond,dayMs:c.dayMs,
   _stepSize:c._stepSize, dir:c.dir, sym:c.sym}; }
-function journalCard(cardId, action, fillPrice){
+function journalCard(cardId, action, fillPrice, note){
   const store=cardStore(); const c=store.find(x=>x.id===cardId);
   if(!c) return;
   const list=rows();
+  if(list.some(r=>r.cardId===cardId && r.action==='TAKEN')) return;  // never double-book
   list.push({id:'j'+Date.now(), cardId:c.id, sym:c.sym, dir:c.dir, sector:c.sector, dayMs:c.dayMs,
     cardSnapshot:snap(c), action, ts:Date.now(),
     fillPrice: action==='TAKEN'? (fillPrice||c.E) : null,
-    riskUSD:c.riskUSD, note:''});
-  c.status='JOURNALED'; c.journaledAs=action;
+    riskUSD:c.riskUSD, note:note||''});
+  c.status='JOURNALED'; c.journaled=true; c.journaledAs=action;
   saveCardStore(store);
   saveRows(list);
 }
@@ -4017,7 +4061,13 @@ function renderBalance(){
         <div class="v" style="font-size:14px">${usd(s.equityHigh)} · <span class="${s.balance<s.equityHigh?'warn':'ok'}">${((s.balance/s.equityHigh-1)*100).toFixed(1)}%</span></div></div>
       <div class="kv"><div class="k">Open positions (max 2, 1/sector)</div><div class="v">${s.open}</div></div>
     </div>
-    <div class="note" id="jnStartMsg">balance changes ONLY through journal entries (GOAL §4); the card engine sizes from it live</div>`;
+    <div class="note" id="jnStartMsg">balance changes ONLY through journal entries (GOAL §4); the card engine sizes from it live</div>`+
+    (()=>{ const open=ledger().open;
+      const secs=open.map(r=>r.sector).filter(Boolean);
+      const dupSec=secs.length!==new Set(secs).size;
+      return (open.length>2||dupSec)
+        ? `<div class="note err" style="margin-top:6px"><b>⚠ §4 VIOLATION: ${open.length} open positions${dupSec?' with a sector duplicated':''} — the rules allow max 2, 1 per sector. Close down to compliance; this state must not persist.</b></div>` : '';
+    })();
   el('jnStartSave').onclick=()=>{
     const v=Number(String(el('jnStart').value).replace(/[,$\s]/g,''));
     if(!isFinite(v)||v<=0){ el('jnStartMsg').textContent='✗ must be a positive number'; return; }
@@ -4034,19 +4084,23 @@ function renderBalance(){
 function renderAwaiting(){
   const store=cardStore();
   const waiting=store.filter(c=>c.status==='TRIGGERED'||c.status==='PENDING');
-  el('jnAwaiting').innerHTML = waiting.length? waiting.map(c=>`
+  el('jnAwaiting').innerHTML = waiting.length? waiting.map(c=>{
+    const canTake=c.status==='TRIGGERED'||c.intradayTouch;   // real fills can precede the daily candle
+    return `
     <div class="test ${c.status==='TRIGGERED'?'pass':'skip'}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <b>${c.sym}</b> <span class="pill ${c.status==='TRIGGERED'?'ok':'warn'}">${c.status}</span>
+      <b>${esc(c.sym)}</b> <span class="pill ${c.status==='TRIGGERED'?'ok':'warn'}">${c.status}${c.status==='PENDING'&&c.intradayTouch?' · touched intraday':''}</span>
       <span class="dim" style="font-size:11px">signal ${dstr(c.dayMs)} · E ${sig6(c.E)} · S ${sig6(c.S)} · qty ${sig6(c.qty)}</span>
-      ${c.status==='TRIGGERED'? `<input placeholder="fill price (default E)" data-fill="${c.id}" style="width:130px">
+      ${canTake? `<input placeholder="fill price (default E)" data-fill="${c.id}" style="width:130px">
         <button data-take="${c.id}">Journal TAKEN</button>`:''}
+      <input placeholder="note (e.g. paper)" data-jnote="${c.id}" style="width:110px">
       <button data-skip="${c.id}" class="ghost">Journal SKIPPED</button>
-    </div>`).join('') : '<div class="note">no cards awaiting a journal decision</div>';
+    </div>`;}).join('') : '<div class="note">no cards awaiting a journal decision</div>';
+  const noteOf=id=>{ const i=el('jnAwaiting').querySelector(`[data-jnote="${id}"]`); return i? i.value:''; };
   el('jnAwaiting').querySelectorAll('[data-take]').forEach(b=>b.onclick=()=>{
     const fill=Number(el('jnAwaiting').querySelector(`[data-fill="${b.dataset.take}"]`).value);
-    journalCard(b.dataset.take, 'TAKEN', isFinite(fill)&&fill>0? fill : undefined);
+    journalCard(b.dataset.take, 'TAKEN', isFinite(fill)&&fill>0? fill : undefined, noteOf(b.dataset.take));
   });
-  el('jnAwaiting').querySelectorAll('[data-skip]').forEach(b=>b.onclick=()=>journalCard(b.dataset.skip,'SKIPPED'));
+  el('jnAwaiting').querySelectorAll('[data-skip]').forEach(b=>b.onclick=()=>journalCard(b.dataset.skip,'SKIPPED',undefined,noteOf(b.dataset.skip)));
 }
 function renderRows(){
   const all=rows();
@@ -4058,25 +4112,30 @@ function renderRows(){
       const openTaken=r.action==='TAKEN'&&!r.closeTs;
       return `<tr>
       <td>${new Date(r.ts).toISOString().slice(5,16).replace('T',' ')}</td>
-      <td><b>${r.sym}</b>${r.dir<0?' S':''}</td>
+      <td><b>${esc(r.sym)}</b>${r.dir<0?' S':''}</td>
       <td>${r.action}${openTaken?' <span class="pill warn">open</span>':''}</td>
       <td>${r.fillPrice!=null?sig6(r.fillPrice):'—'}</td>
       <td>${r.exitPrice!=null? sig6(r.exitPrice)+' '+(r.exitReason||'') : (openTaken? `<input data-exit="${r.id}" placeholder="exit px" style="width:90px">
+        <input data-fee="${r.id}" placeholder="fees+funding $" style="width:105px">
         <select data-reason="${r.id}"><option>TRAIL</option><option>STOP</option><option>MANUAL</option></select>
         <button data-close="${r.id}">Close</button>` : '—')}</td>
       <td class="${r.resultR>0?'ok':(r.resultR<0?'err':'dim')}">${r.resultR!=null?fmt(r.resultR,2):'—'}</td>
       <td>${r.resultUSD!=null?usd(r.resultUSD):'—'}</td>
       <td>${r._balanceAfter!=null?usd(r._balanceAfter):'—'}</td>
-      <td class="dim" style="max-width:140px;overflow:hidden;text-overflow:ellipsis">${(r.note||'').slice(0,40)}</td>
+      <td class="dim" style="max-width:140px;overflow:hidden;text-overflow:ellipsis">${esc((r.note||'').slice(0,40))}</td>
       <td><button data-del="${r.id}" class="ghost" style="padding:2px 7px">✕</button></td></tr>`;
     }).join('')||'<tr><td colspan="10" class="dim">journal empty — every card gets a row, taken or not (§5)</td></tr>'}</tbody></table>`;
   el('jnRows').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{
     const id=b.dataset.close;
     const px=Number(el('jnRows').querySelector(`[data-exit="${id}"]`).value);
+    const feeRawEl=el('jnRows').querySelector(`[data-fee="${id}"]`);
+    const feeRaw=feeRawEl? feeRawEl.value.trim() : '';
+    const fee=feeRaw===''? 0 : Number(feeRaw);
     const reason=el('jnRows').querySelector(`[data-reason="${id}"]`).value;
     if(!isFinite(px)||px<=0) return;
-    closeRow(id, px, reason, 0);
-  });
+    if(!isFinite(fee)||fee<0) return;
+    closeRow(id, px, reason, fee);   // Binance's real fees+funding — keeps the
+  });                                // journal comparable to the after-cost record
   el('jnRows').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
     if(b.dataset.arm){ deleteRow(b.dataset.del); return; }
     b.dataset.arm='1'; b.textContent='sure?';
@@ -4146,6 +4205,11 @@ function trailStateFor(row){
   if(fd<0) return null;
   const pos=E.openPosition({...c, qty:c.qty}, fill, fd, S);
   pos.stepSize=c._stepSize||0.01;
+  {  // entry-day stop-through (same rule as the canonical simulateCard)
+    const hit=c.dir>0? S.l[fd]<=c.S : S.h[fd]>=c.S;
+    if(hit) return {closed:true, day:S.t[fd], type:'STOP',
+      level:c.dir>0? Math.min(c.S,S.o[fd]) : Math.max(c.S,S.o[fd])};
+  }
   for(let d=fd+1; d<S.n; d++){
     const legs=E.stepOpen(pos, S, d, P);
     if(pos.qtyOpen<=0)
@@ -4162,9 +4226,9 @@ function renderTrail(){
   host.innerHTML='<div class="k" style="font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px;margin:8px 0 4px">Open positions — model trail state (completed daily candles; the stop you place tomorrow)</div>'+
     open.map(r=>{
       const t=trailStateFor(r);
-      if(!t) return `<div class="note"><b>${r.sym}</b> — run the scanner to compute the trail state</div>`;
-      if(t.closed) return `<div class="note warn"><b>${r.sym}</b> — the MODEL already exited (${t.type} at ${sig6(t.level)} on ${dstr(t.day)}) — if your position is still open, close it per the rule and journal the exit</div>`;
-      return `<div class="note"><b>${r.sym}</b> — ${t.armed
+      if(!t) return `<div class="note"><b>${esc(r.sym)}</b> — no model trail state (scanner not run, or the model shows no fill in the card window) — manage the stop at the card's S manually until it arms</div>`;
+      if(t.closed) return `<div class="note warn"><b>${esc(r.sym)}</b> — the MODEL already exited (${t.type} at ${sig6(t.level)} on ${dstr(t.day)}) — if your position is still open, close it per the rule and journal the exit</div>`;
+      return `<div class="note"><b>${esc(r.sym)}</b> — ${t.armed
         ? `trail ARMED · model stop <b>${sig6(t.stopCur,8)}</b> — move your stop-market order to this level (never backwards)`
         : `trail not armed yet · stop stays at the card's ${sig6(r.cardSnapshot.S,8)} · arms when price touches ${sig6(t.act,8)}`}</div>`;
     }).join('');
@@ -4178,7 +4242,9 @@ function exportAll(){
     rulesOverrides:JSON.parse(localStorage.getItem('tcs-rules-v2')||'{}'),
     variant:localStorage.getItem('tcs-v2-variant')||'trail-atr',
     tuningLog:JSON.parse(localStorage.getItem('tcs-tuning-log-v2')||'[]'),
-    telegram:JSON.parse(localStorage.getItem('tcs-telegram')||'null')};
+    telegram:JSON.parse(localStorage.getItem('tcs-telegram')||'null'),
+    notified:JSON.parse(localStorage.getItem('tcs-notified')||'[]'),
+    lastFullRun:localStorage.getItem('tcs-lastfullrun')||null};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
   a.download=`tcs-backup-${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.json`;
@@ -4207,11 +4273,15 @@ function applyImport(){
   localStorage.setItem('tcs-balance-start', String(p.startBalance||2500));
   if(p.ddAck) localStorage.setItem('tcs-dd-ack', JSON.stringify(p.ddAck)); else localStorage.removeItem('tcs-dd-ack');
   if(p.sectorMap) localStorage.setItem('tcs-sector-map', JSON.stringify(p.sectorMap));
+  else localStorage.removeItem('tcs-sector-map');       // 'overwrites' means overwrites
   localStorage.setItem('tcs-exclusions', JSON.stringify(p.exclusions||[]));
   localStorage.setItem('tcs-rules-v2', JSON.stringify(p.rulesOverrides||{}));
   if(p.variant) localStorage.setItem('tcs-v2-variant', p.variant);
   localStorage.setItem('tcs-tuning-log-v2', JSON.stringify(p.tuningLog||[]));
   if(p.telegram) localStorage.setItem('tcs-telegram', JSON.stringify(p.telegram));
+  else localStorage.removeItem('tcs-telegram');
+  localStorage.setItem('tcs-notified', JSON.stringify(p.notified||[]));
+  if(p.lastFullRun) localStorage.setItem('tcs-lastfullrun', p.lastFullRun);
   location.reload();
 }
 
@@ -4251,34 +4321,45 @@ async function notifyDiffs(){
   saveNotified(seen);
   return msgs.length;
 }
-let tgTimer=null;
+let tgTimer=null, tgBusy=false;
 async function tgTick(manual){
   const cfg=tgCfg(); if(!cfg.enabled&&!manual) return;
+  if(tgBusy) return;                                   // no overlapping ticks
+  tgBusy=true;
   const today=utcDay(Date.now());
   const lastFull=localStorage.getItem('tcs-lastfullrun')||'';
   let ran=false;
   try{
     if(lastFull!==today && (Date.now() % 86400000) >= 5*60000){   // ≥5 min past UTC midnight
-      await window.TCS.cards.runCardEngine();          // new UTC day → full check
-      localStorage.setItem('tcs-lastfullrun', today); ran=true;
+      const ok=await window.TCS.cards.runCardEngine();  // new UTC day → full check
+      if(ok===true){ localStorage.setItem('tcs-lastfullrun', today); ran=true; }
+      // on failure the flag stays unset — the next tick retries the full run
     } else {
-      // intraday: has any pending card's zone been touched at mark price?
-      const store=cardStore(); let changed=false;
-      for(const c of store.filter(x=>x.status==='PENDING')){
-        try{
-          const pi=await T.api('/fapi/v1/premiumIndex',{symbol:c.sym},1);
-          const mark=+pi.markPrice;
-          const touched=c.dir>0? mark<=c.E : mark>=c.E;
-          if(touched && !c.intradayTouch){ c.intradayTouch=Date.now();
-            await sendTelegram(`TOUCH (intraday, provisional) ${c.sym} — mark ${sig6(mark)} crossed the zone edge ${sig6(c.E)}; official trigger is judged on the daily candle`);
-            changed=true; }
-        }catch(e){}
+      // intraday: fetch marks FIRST, then apply to a fresh store in one
+      // synchronous pass (no await between read and write — a concurrent
+      // 'Journal TAKEN' click must never be clobbered)
+      const pending=cardStore().filter(x=>x.status==='PENDING');
+      const marks={};
+      for(const c of pending){
+        try{ const pi=await T.api('/fapi/v1/premiumIndex',{symbol:c.sym},1);
+             marks[c.sym]=+pi.markPrice; }catch(e){}
       }
-      if(changed) saveCardStore(store);
+      const store=cardStore(); const msgs=[]; let changed=false;
+      for(const c of store){
+        if(c.status!=='PENDING' || c.intradayTouch || !(c.sym in marks)) continue;
+        const mark=marks[c.sym];
+        if(c.dir>0? mark<=c.E : mark>=c.E){
+          c.intradayTouch=Date.now(); changed=true;
+          msgs.push(`TOUCH (intraday, provisional) ${c.sym} — mark ${sig6(mark)} crossed the zone edge ${sig6(c.E)}; official trigger is judged on the daily candle. If your limit filled, place the stop and journal TAKEN (button now available).`);
+        }
+      }
+      if(changed){ saveCardStore(store); renderAwaiting(); }
+      for(const m of msgs) await sendTelegram(m);
     }
     const n=await notifyDiffs();
     el('tgStatus').textContent=`last check ${new Date().toISOString().slice(11,16)} UTC · ${ran?'full daily run':'intraday check'} · ${n} notification(s) sent`;
   }catch(e){ el('tgStatus').textContent='notifier error: '+(e&&e.message||e); }
+  finally{ tgBusy=false; }
 }
 function armTimer(){
   if(tgTimer) clearInterval(tgTimer);
